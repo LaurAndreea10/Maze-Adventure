@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Maze Adventure</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #a7a7a7;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      position: relative;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .ui {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .topbar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+
+    .controls {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .move-pad,
+    .action-pad {
+      position: absolute;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      display: grid;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .move-pad {
+      left: 16px;
+      grid-template-columns: repeat(3, 58px);
+      grid-template-rows: repeat(2, 58px);
+    }
+
+    .action-pad {
+      right: 16px;
+      grid-template-columns: repeat(2, 64px);
+      grid-template-rows: repeat(2, 64px);
+    }
+
+    .controls button {
+      border: none;
+      border-radius: 14px;
+      background: rgba(25, 25, 25, 0.82);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      font-weight: bold;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .move-pad button {
+      width: 58px;
+      height: 58px;
+      font-size: 22px;
+    }
+
+    .action-pad button {
+      width: 64px;
+      height: 64px;
+      font-size: 14px;
+    }
+
+    .controls button:active {
+      transform: scale(0.96);
+    }
+
+    .empty {
+      visibility: hidden;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+      z-index: 10;
+    }
+
+    .panel {
+      width: min(92vw, 460px);
+      background: rgba(25, 25, 25, 0.95);
+      color: #fff;
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+    }
+
+    .panel h1,
+    .panel h2 {
+      margin-bottom: 12px;
+    }
+
+    .panel p {
+      color: #ddd;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    .menu-buttons,
+    .level-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .level-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .panel button {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #3b3b3b;
+      color: #fff;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .panel button:active {
+      transform: scale(0.98);
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (min-width: 980px) {
+      .controls {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div class="ui">
+    <div class="topbar">
+      <div class="badges">
+        <div class="badge" id="levelLabel">Level 1</div>
+        <div class="badge" id="hintLabel">Exit to the right</div>
+        <div class="badge" id="scoreLabel">Score: 0</div>
+        <div class="badge" id="jumpLabel">Jumps: 1</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="move-pad">
+        <div class="empty"></div>
+        <button data-action="up">▲</button>
+        <div class="empty"></div>
+
+        <button data-action="left">◀</button>
+        <button data-action="down">▼</button>
+        <button data-action="right">▶</button>
+      </div>
+
+      <div class="action-pad">
+        <button data-action="jump">JUMP</button>
+        <button data-action="restart">RESET</button>
+        <button data-action="menu">MENU</button>
+        <button data-action="jump">JUMP</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="startScreen">
+    <div class="panel">
+      <h1>Maze Adventure</h1>
+      <p>
+        Escape each maze, collect coins, avoid spikes and gaps, activate checkpoints,
+        and use jump to clear hazards.
+      </p>
+      <div class="menu-buttons">
+        <button id="startGameBtn">Start Game</button>
+        <button id="openLevelsBtn">Level Select</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="levelSelectScreen">
+    <div class="panel">
+      <h2>Select Level</h2>
+      <div class="level-grid" id="levelGrid"></div>
+      <div class="menu-buttons" style="margin-top:12px;">
+        <button id="closeLevelsBtn">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="gameOverScreen">
+    <div class="panel">
+      <h2 id="gameOverTitle">Game Over</h2>
+      <p id="gameOverText">Try again.</p>
+      <div class="menu-buttons">
+        <button id="retryBtn">Retry Level</button>
+        <button id="menuBtn">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+
+      const levelLabel = document.getElementById("levelLabel");
+      const hintLabel = document.getElementById("hintLabel");
+      const scoreLabel = document.getElementById("scoreLabel");
+      const jumpLabel = document.getElementById("jumpLabel");
+
+      const startScreen = document.getElementById("startScreen");
+      const levelSelectScreen = document.getElementById("levelSelectScreen");
+      const gameOverScreen = document.getElementById("gameOverScreen");
+      const gameOverTitle = document.getElementById("gameOverTitle");
+      const gameOverText = document.getElementById("gameOverText");
+      const levelGrid = document.getElementById("levelGrid");
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = AudioContextClass ? new AudioContextClass() : null;
+
+      function playTone(freq, duration = 0.08, type = "square", volume = 0.03) {
+        if (!audioCtx) return;
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function playMoveSound() {
+        playTone(320, 0.04, "square", 0.02);
+      }
+
+      function playCoinSound() {
+        playTone(740, 0.06, "triangle", 0.04);
+        setTimeout(() => playTone(980, 0.08, "triangle", 0.03), 40);
+      }
+
+      function playJumpSound() {
+        playTone(520, 0.05, "square", 0.03);
+        setTimeout(() => playTone(700, 0.07, "square", 0.025), 30);
+      }
+
+      function playHazardSound() {
+        playTone(150, 0.14, "sawtooth", 0.04);
+      }
+
+      function playLevelClearSound() {
+        playTone(660, 0.08, "triangle", 0.04);
+        setTimeout(() => playTone(880, 0.10, "triangle", 0.03), 70);
+      }
+
+      function playCheckpointSound() {
+        playTone(460, 0.06, "triangle", 0.03);
+        setTimeout(() => playTone(600, 0.07, "triangle", 0.03), 45);
+      }
+
+      /*
+        TILE TYPES
+        0 = floor
+        1 = wall
+        2 = spawn
+        4 = spikes
+        5 = gap
+        6 = coin
+        7 = checkpoint
+      */
+
+      const levels = [
+        {
+          name: "Level 1",
+          hint: "Go up and exit to the right",
+          exit: { side: "right", x: 5, y: 2 },
+          maxJumps: 1,
+          map: [
+            [1,1,1,1,1,1],
+            [1,0,0,0,0,1],
+            [1,0,1,1,0,0],
+            [1,0,1,0,0,1],
+            [1,0,1,0,1,1],
+            [1,0,0,0,0,1],
+            [1,1,1,1,0,1],
+            [1,2,0,0,6,1],
+            [1,1,1,1,1,1]
+          ],
+          movingSpikes: []
+        },
+        {
+          name: "Level 2",
+          hint: "Avoid spikes and gaps. Use jump.",
+          exit: { side: "right", x: 9, y: 2 },
+          maxJumps: 1,
+          map: [
+            [1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,0,4,0,5,0,6,1],
+            [1,1,1,0,1,0,1,1,0,0],
+            [1,0,0,0,1,0,0,0,0,1],
+            [1,0,5,1,1,1,4,1,0,1],
+            [1,0,0,0,0,0,0,1,0,1],
+            [1,1,1,1,1,0,1,1,0,1],
+            [1,0,4,0,5,0,0,0,6,1],
+            [1,1,1,1,1,1,1,1,1,1]
+          ],
+          movingSpikes: []
+        },
+        {
+          name: "Level 3",
+          hint: "Checkpoint unlocked in the middle",
+          exit: { side: "right", x: 11, y: 5 },
+          maxJumps: 2,
+          map: [
+            [1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,6,0,5,0,4,0,6,0,1],
+            [1,1,1,1,0,1,0,1,0,1,0,1],
+            [1,0,0,0,0,7,0,0,0,1,0,1],
+            [1,0,1,1,1,1,0,1,0,1,0,1],
+            [1,0,0,4,0,5,0,0,0,0,0,0],
+            [1,1,1,1,1,1,1,1,1,1,1,1]
+          ],
+          movingSpikes: [
+            { x: 6, y: 3, minX: 5, maxX: 8, dir: 1 }
+          ]
+        },
+        {
+          name: "Level 4",
+          hint: "Double jump over long danger lanes",
+          exit: { side: "right", x: 13, y: 3 },
+          maxJumps: 2,
+          map: [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,0,6,1,0,4,0,5,0,4,0,1],
+            [1,1,1,1,0,1,0,1,0,1,0,1,0,1],
+            [1,0,0,0,0,1,0,0,7,1,0,6,0,0],
+            [1,0,1,1,1,1,1,1,0,1,1,1,0,1],
+            [1,0,0,5,0,4,0,0,0,0,5,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+          ],
+          movingSpikes: []
+        },
+        {
+          name: "Level 5",
+          hint: "Moving spikes and coin route",
+          exit: { side: "right", x: 15, y: 6 },
+          maxJumps: 2,
+          map: [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,4,0,5,0,6,0,5,0,4,0,6,0,1],
+            [1,1,1,1,0,1,0,1,0,1,0,1,0,1,0,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,1],
+            [1,0,1,1,1,1,1,1,0,1,1,1,0,1,0,1],
+            [1,0,0,5,0,4,0,7,0,4,0,5,0,4,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0]
+          ],
+          movingSpikes: [
+            { x: 8, y: 5, minX: 7, maxX: 13, dir: 1 }
+          ]
+        },
+        {
+          name: "Level 6",
+          hint: "Final maze with everything",
+          exit: { side: "right", x: 17, y: 7 },
+          maxJumps: 2,
+          map: [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,6,0,4,0,5,0,6,0,4,0,5,0,6,0,1],
+            [1,1,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1],
+            [1,0,0,0,0,1,0,0,7,1,0,0,0,1,0,0,0,1],
+            [1,0,1,1,1,1,1,1,0,1,1,1,0,1,1,1,0,1],
+            [1,0,0,5,0,4,0,5,0,4,0,5,0,4,0,5,0,1],
+            [1,1,1,1,1,1,0,1,1,1,1,1,0,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+          ],
+          movingSpikes: [
+            { x: 9, y: 7, minX: 8, maxX: 15, dir: 1 }
+          ]
+        }
+      ];
+
+      let currentLevelIndex = 0;
+      let map = [];
+      let rows = 0;
+      let cols = 0;
+      let finishedGame = false;
+      let score = Number(localStorage.getItem("maze_best_score") || 0);
+      let currentRunScore = 0;
+      let jumpsLeft = 1;
+      let animationFrame = 0;
+      let gameStarted = false;
+      let movingSpikes = [];
+      let checkpoint = null;
+      let transitionAlpha = 0;
+      let transitionDirection = 0;
+      let pendingLevelAdvance = false;
+
+      const player = { x: 0, y: 0 };
+
+      function saveBestScore() {
+        const best = Math.max(score, currentRunScore);
+        score = best;
+        localStorage.setItem("maze_best_score", String(best));
+      }
+
+      function cloneLevelMap(level) {
+        return level.map.map(row => [...row]);
+      }
+
+      function buildLevelGrid() {
+        levelGrid.innerHTML = "";
+        levels.forEach((level, index) => {
+          const btn = document.createElement("button");
+          btn.textContent = String(index + 1);
+          btn.addEventListener("click", () => {
+            hideAllOverlays();
+            gameStarted = true;
+            currentRunScore = 0;
+            checkpoint = null;
+            loadLevel(index, true);
+          });
+          levelGrid.appendChild(btn);
+        });
+      }
+
+      function hideAllOverlays() {
+        startScreen.classList.add("hidden");
+        levelSelectScreen.classList.add("hidden");
+        gameOverScreen.classList.add("hidden");
+      }
+
+      function showStart() {
+        startScreen.classList.remove("hidden");
+        levelSelectScreen.classList.add("hidden");
+        gameOverScreen.classList.add("hidden");
+      }
+
+      function showLevelSelect() {
+        startScreen.classList.add("hidden");
+        levelSelectScreen.classList.remove("hidden");
+        gameOverScreen.classList.add("hidden");
+      }
+
+      function showGameOver(title, text) {
+        gameOverTitle.textContent = title;
+        gameOverText.textContent = text;
+        gameOverScreen.classList.remove("hidden");
+      }
+
+      function updateLabels() {
+        levelLabel.textContent = levels[currentLevelIndex].name;
+        hintLabel.textContent = levels[currentLevelIndex].hint;
+        scoreLabel.textContent = `Score: ${currentRunScore} | Best: ${score}`;
+        jumpLabel.textContent = `Jumps: ${jumpsLeft}`;
+      }
+
+      function setSpawnFromMap() {
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            if (map[y][x] === 2) {
+              player.x = x;
+              player.y = y;
+              return;
+            }
+          }
+        }
+      }
+
+      function loadLevel(index, resetCheckpoint = true) {
+        currentLevelIndex = index;
+        const level = levels[index];
+        map = cloneLevelMap(level);
+        rows = map.length;
+        cols = map[0].length;
+        finishedGame = false;
+        jumpsLeft = level.maxJumps;
+        movingSpikes = level.movingSpikes.map(s => ({ ...s }));
+
+        if (resetCheckpoint) checkpoint = null;
+
+        setSpawnFromMap();
+
+        if (checkpoint && checkpoint.levelIndex === currentLevelIndex) {
+          player.x = checkpoint.x;
+          player.y = checkpoint.y;
+        }
+
+        updateLabels();
+        draw();
+      }
+
+      function resetLevel() {
+        loadLevel(currentLevelIndex, false);
+      }
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        draw();
+      }
+
+      function getTileMetrics() {
+        return {
+          tileW: canvas.width / cols,
+          tileH: canvas.height / rows
+        };
+      }
+
+      function drawWall(x, y, tileW, tileH) {
+        const px = x * tileW;
+        const py = y * tileH;
+        const edgeX = Math.max(1, tileW * 0.06);
+        const edgeY = Math.max(1, tileH * 0.06);
+
+        ctx.fillStyle = "#2f2f2f";
+        ctx.fillRect(px, py, tileW, tileH);
+
+        ctx.fillStyle = "rgba(255,255,255,0.08)";
+        ctx.fillRect(px, py, tileW, edgeY);
+
+        ctx.fillStyle = "rgba(255,255,255,0.04)";
+        ctx.fillRect(px, py, edgeX, tileH);
+
+        ctx.fillStyle = "rgba(0,0,0,0.18)";
+        ctx.fillRect(px + tileW - edgeX, py, edgeX, tileH);
+
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(px, py + tileH - edgeY, tileW, edgeY);
+      }
+
+      function drawFloor(x, y, tileW, tileH) {
+        ctx.fillStyle = "#a7a7a7";
+        ctx.fillRect(x * tileW, y * tileH, tileW, tileH);
+      }
+
+      function drawSpikeTile(x, y, tileW, tileH, color = "#7f1d1d") {
+        const px = x * tileW;
+        const py = y * tileH;
+        drawFloor(x, y, tileW, tileH);
+
+        ctx.fillStyle = color;
+        const spikes = 4;
+        const sw = tileW / spikes;
+
+        for (let i = 0; i < spikes; i++) {
+          ctx.beginPath();
+          ctx.moveTo(px + i * sw, py + tileH);
+          ctx.lineTo(px + i * sw + sw / 2, py + tileH * 0.32);
+          ctx.lineTo(px + (i + 1) * sw, py + tileH);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      function drawGap(x, y, tileW, tileH) {
+        const px = x * tileW;
+        const py = y * tileH;
+        ctx.fillStyle = "#181818";
+        ctx.fillRect(px, py, tileW, tileH);
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.strokeRect(px, py, tileW, tileH);
+      }
+
+      function drawCoin(x, y, tileW, tileH) {
+        drawFloor(x, y, tileW, tileH);
+        const px = x * tileW + tileW / 2;
+        const py = y * tileH + tileH / 2;
+
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(4, Math.min(tileW, tileH) * 0.16), 0, Math.PI * 2);
+        ctx.fillStyle = "#facc15";
+        ctx.fill();
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      function drawCheckpoint(x, y, tileW, tileH) {
+        drawFloor(x, y, tileW, tileH);
+        const px = x * tileW;
+        const py = y * tileH;
+
+        ctx.fillStyle = "#2563eb";
+        ctx.fillRect(px + tileW * 0.34, py + tileH * 0.18, tileW * 0.12, tileH * 0.56);
+
+        ctx.beginPath();
+        ctx.moveTo(px + tileW * 0.46, py + tileH * 0.20);
+        ctx.lineTo(px + tileW * 0.78, py + tileH * 0.32);
+        ctx.lineTo(px + tileW * 0.46, py + tileH * 0.44);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawExit(tileW, tileH) {
+        const exit = levels[currentLevelIndex].exit;
+        const px = exit.x * tileW;
+        const py = exit.y * tileH;
+
+        if (exit.side === "right") {
+          ctx.fillStyle = "#a7a7a7";
+          ctx.fillRect(px, py, tileW + 4, tileH);
+
+          const edgeX = Math.max(1, tileW * 0.06);
+          const edgeY = Math.max(1, tileH * 0.06);
+
+          ctx.fillStyle = "rgba(255,255,255,0.08)";
+          ctx.fillRect(px, py, tileW, edgeY);
+
+          ctx.fillStyle = "rgba(255,255,255,0.04)";
+          ctx.fillRect(px, py, edgeX, tileH);
+
+          ctx.fillStyle = "rgba(0,0,0,0.22)";
+          ctx.fillRect(px, py + tileH - edgeY, tileW, edgeY);
+        }
+      }
+
+      function drawPlayer(tileW, tileH) {
+        const px = player.x * tileW + tileW / 2;
+        const py = player.y * tileH + tileH / 2;
+        const radius = Math.max(4, Math.min(tileW, tileH) * 0.08);
+
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff9900";
+        ctx.fill();
+      }
+
+      function drawTransitionOverlay() {
+        if (transitionAlpha <= 0) return;
+        ctx.fillStyle = `rgba(0,0,0,${transitionAlpha})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const { tileW, tileH } = getTileMetrics();
+
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const tile = map[y][x];
+            if (tile === 1) drawWall(x, y, tileW, tileH);
+            else if (tile === 4) drawSpikeTile(x, y, tileW, tileH);
+            else if (tile === 5) drawGap(x, y, tileW, tileH);
+            else if (tile === 6) drawCoin(x, y, tileW, tileH);
+            else if (tile === 7) drawCheckpoint(x, y, tileW, tileH);
+            else drawFloor(x, y, tileW, tileH);
+          }
+        }
+
+        for (const s of movingSpikes) {
+          drawSpikeTile(s.x, s.y, tileW, tileH, "#991b1b");
+        }
+
+        drawExit(tileW, tileH);
+        drawPlayer(tileW, tileH);
+        drawTransitionOverlay();
+      }
+
+      function isInside(x, y) {
+        return x >= 0 && y >= 0 && x < cols && y < rows;
+      }
+
+      function isWall(x, y) {
+        return !isInside(x, y) || map[y][x] === 1;
+      }
+
+      function movingSpikeAt(x, y) {
+        return movingSpikes.some(s => s.x === x && s.y === y);
+      }
+
+      function isHazard(x, y) {
+        return isInside(x, y) && (map[y][x] === 4 || map[y][x] === 5 || movingSpikeAt(x, y));
+      }
+
+      function collectCoin(x, y) {
+        if (isInside(x, y) && map[y][x] === 6) {
+          map[y][x] = 0;
+          currentRunScore += 10;
+          saveBestScore();
+          updateLabels();
+          playCoinSound();
+        }
+      }
+
+      function activateCheckpoint(x, y) {
+        if (isInside(x, y) && map[y][x] === 7) {
+          checkpoint = { levelIndex: currentLevelIndex, x, y };
+          hintLabel.textContent = "Checkpoint saved";
+          playCheckpointSound();
+        } else {
+          hintLabel.textContent = levels[currentLevelIndex].hint;
+        }
+      }
+
+      function canExitRight(dx, dy) {
+        const exit = levels[currentLevelIndex].exit;
+        return exit.side === "right" && player.x === exit.x && player.y === exit.y && dx === 1 && dy === 0;
+      }
+
+      function handleLanding(x, y) {
+        collectCoin(x, y);
+        activateCheckpoint(x, y);
+
+        if (isHazard(x, y)) {
+          draw();
+          playHazardSound();
+          setTimeout(() => {
+            showGameOver("Game Over", "You hit a hazard.");
+          }, 100);
+          return false;
+        }
+
+        return true;
+      }
+
+      function move(dx, dy) {
+        if (!gameStarted || finishedGame || transitionDirection !== 0) return;
+
+        const nx = player.x + dx;
+        const ny = player.y + dy;
+
+        if (!isInside(nx, ny)) {
+          if (canExitRight(dx, dy)) {
+            currentRunScore += 25;
+            saveBestScore();
+            updateLabels();
+            playLevelClearSound();
+            player.x = cols + 0.25;
+            draw();
+            startLevelTransition();
+          }
+          return;
+        }
+
+        if (isWall(nx, ny)) return;
+
+        player.x = nx;
+        player.y = ny;
+        jumpsLeft = levels[currentLevelIndex].maxJumps;
+        updateLabels();
+        playMoveSound();
+        draw();
+        handleLanding(nx, ny);
+      }
+
+      function jump() {
+        if (!gameStarted || finishedGame || transitionDirection !== 0) return;
+        if (jumpsLeft <= 0) return;
+
+        const y = player.y;
+        const midX = player.x + 1;
+        const landX = player.x + 2;
+
+        if (!isInside(midX, y)) return;
+
+        if (!isInside(landX, y)) {
+          const exit = levels[currentLevelIndex].exit;
+          if (exit.side === "right" && player.y === exit.y && player.x + 1 === exit.x) {
+            currentRunScore += 25;
+            saveBestScore();
+            updateLabels();
+            playLevelClearSound();
+            player.x = cols + 0.25;
+            draw();
+            startLevelTransition();
+          }
+          return;
+        }
+
+        if (isWall(landX, y)) return;
+
+        jumpsLeft -= 1;
+        player.x = landX;
+        updateLabels();
+        playJumpSound();
+        draw();
+        handleLanding(landX, y);
+      }
+
+      function startLevelTransition() {
+        transitionDirection = 1;
+        transitionAlpha = 0.02;
+        pendingLevelAdvance = true;
+      }
+
+      function completeLevelAdvance() {
+        checkpoint = null;
+
+        if (currentLevelIndex < levels.length - 1) {
+          loadLevel(currentLevelIndex + 1, true);
+          transitionDirection = -1;
+          transitionAlpha = 1;
+        } else {
+          finishedGame = true;
+          hintLabel.textContent = "Completed";
+          draw();
+          showGameOver("You Win!", `Final score: ${currentRunScore}`);
+          transitionDirection = 0;
+          transitionAlpha = 0;
+        }
+      }
+
+      function updateTransition() {
+        if (transitionDirection === 0) return;
+
+        if (transitionDirection === 1) {
+          transitionAlpha += 0.06;
+          if (transitionAlpha >= 1) {
+            transitionAlpha = 1;
+            transitionDirection = 0;
+            if (pendingLevelAdvance) {
+              pendingLevelAdvance = false;
+              completeLevelAdvance();
+            }
+          }
+        } else if (transitionDirection === -1) {
+          transitionAlpha -= 0.06;
+          if (transitionAlpha <= 0) {
+            transitionAlpha = 0;
+            transitionDirection = 0;
+          }
+        }
+
+        draw();
+      }
+
+      function loadLevelFromMenu(index) {
+        hideAllOverlays();
+        gameStarted = true;
+        currentRunScore = 0;
+        checkpoint = null;
+        loadLevel(index, true);
+      }
+
+      function updateMovingSpikes() {
+        if (!gameStarted || finishedGame || transitionDirection !== 0) return;
+
+        animationFrame++;
+        if (animationFrame % 18 !== 0) return;
+
+        for (const s of movingSpikes) {
+          const nextX = s.x + s.dir;
+          if (nextX < s.minX || nextX > s.maxX) {
+            s.dir *= -1;
+            s.x += s.dir;
+          } else {
+            s.x = nextX;
+          }
+        }
+
+        if (movingSpikeAt(player.x, player.y)) {
+          draw();
+          playHazardSound();
+          setTimeout(() => {
+            showGameOver("Game Over", "A moving spike got you.");
+          }, 80);
+          return;
+        }
+
+        draw();
+      }
+
+      document.getElementById("startGameBtn").addEventListener("click", () => {
+        hideAllOverlays();
+        gameStarted = true;
+        currentRunScore = 0;
+        checkpoint = null;
+        loadLevel(0, true);
+      });
+
+      document.getElementById("openLevelsBtn").addEventListener("click", showLevelSelect);
+      document.getElementById("closeLevelsBtn").addEventListener("click", showStart);
+
+      document.getElementById("retryBtn").addEventListener("click", () => {
+        hideAllOverlays();
+        resetLevel();
+      });
+
+      document.getElementById("menuBtn").addEventListener("click", () => {
+        showStart();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          move(0, -1);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          move(0, 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          move(-1, 0);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          move(1, 0);
+        } else if (e.key === " " || e.key === "Spacebar") {
+          e.preventDefault();
+          jump();
+        } else if (e.key.toLowerCase() === "r") {
+          e.preventDefault();
+          resetLevel();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          showStart();
+        }
+      }, { passive: false });
+
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      canvas.addEventListener("touchstart", (e) => {
+        const t = e.touches[0];
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+      }, { passive: true });
+
+      canvas.addEventListener("touchend", (e) => {
+        if (!gameStarted) return;
+        if (!startScreen.classList.contains("hidden")) return;
+        if (!levelSelectScreen.classList.contains("hidden")) return;
+        if (!gameOverScreen.classList.contains("hidden")) return;
+
+        const t = e.changedTouches[0];
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+
+        if (Math.abs(dx) > Math.abs(dy)) {
+          if (dx > 24) move(1, 0);
+          else if (dx < -24) move(-1, 0);
+        } else {
+          if (dy > 24) move(0, 1);
+          else if (dy < -24) move(0, -1);
+        }
+      }, { passive: true });
+
+      document.querySelectorAll(".controls button").forEach((button) => {
+        const action = button.dataset.action;
+
+        const run = () => {
+          if (action === "up") move(0, -1);
+          if (action === "down") move(0, 1);
+          if (action === "left") move(-1, 0);
+          if (action === "right") move(1, 0);
+          if (action === "jump") jump();
+          if (action === "restart") resetLevel();
+          if (action === "menu") showStart();
+        };
+
+        button.addEventListener("click", run);
+        button.addEventListener("touchstart", (e) => {
+          e.preventDefault();
+          run();
+        }, { passive: false });
+      });
+
+      function loop() {
+        updateMovingSpikes();
+        updateTransition();
+        requestAnimationFrame(loop);
+      }
+
+      buildLevelGrid();
+      levelGrid.querySelectorAll("button").forEach((btn, index) => {
+        btn.addEventListener("click", () => loadLevelFromMenu(index));
+      });
+
+      resizeCanvas();
+      updateLabels();
+      loop();
+    })();
+  </script>
+</body>
+</html>
